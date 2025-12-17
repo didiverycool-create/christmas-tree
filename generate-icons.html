@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>生成图标</title>
+</head>
+<body>
+    <h2>右键保存以下图片作为应用图标</h2>
+    <p>192x192:</p>
+    <canvas id="icon192" width="192" height="192"></canvas>
+    <p>512x512:</p>
+    <canvas id="icon512" width="512" height="512"></canvas>
+
+    <script>
+    function drawIcon(canvas) {
+        const ctx = canvas.getContext('2d');
+        const size = canvas.width;
+        const center = size / 2;
+
+        // 背景
+        const gradient = ctx.createRadialGradient(center, center, 0, center, center, size / 2);
+        gradient.addColorStop(0, '#1a3a2e');
+        gradient.addColorStop(1, '#0a1a15');
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.arc(center, center, size / 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 树
+        const treeHeight = size * 0.55;
+        const treeBottom = center + treeHeight * 0.4;
+        const treeTop = center - treeHeight * 0.5;
+
+        ctx.fillStyle = '#2d5a3d';
+        ctx.beginPath();
+        ctx.moveTo(center, treeTop);
+        ctx.lineTo(center - size * 0.28, treeBottom);
+        ctx.lineTo(center + size * 0.28, treeBottom);
+        ctx.closePath();
+        ctx.fill();
+
+        // 装饰球
+        const balls = [
+            { x: center - size * 0.1, y: center - size * 0.1, color: '#e74c3c', r: size * 0.035 },
+            { x: center + size * 0.12, y: center + size * 0.05, color: '#f1c40f', r: size * 0.03 },
+            { x: center - size * 0.05, y: center + size * 0.15, color: '#3498db', r: size * 0.032 },
+            { x: center + size * 0.08, y: center - size * 0.05, color: '#e74c3c', r: size * 0.028 },
+            { x: center - size * 0.12, y: center + size * 0.08, color: '#f1c40f', r: size * 0.03 },
+        ];
+
+        balls.forEach(ball => {
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+            ctx.fillStyle = ball.color;
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(ball.x - ball.r * 0.3, ball.y - ball.r * 0.3, ball.r * 0.3, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.4)';
+            ctx.fill();
+        });
+
+        // 星星
+        const starSize = size * 0.08;
+        const starY = treeTop - starSize * 0.3;
+        ctx.fillStyle = '#ffd700';
+        ctx.beginPath();
+        for (let i = 0; i < 5; i++) {
+            const angle = (i * 4 * Math.PI / 5) - Math.PI / 2;
+            const r = i % 2 === 0 ? starSize : starSize * 0.4;
+            const x = center + Math.cos(angle) * r;
+            const y = starY + Math.sin(angle) * r;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // 树干
+        ctx.fillStyle = '#5d4037';
+        ctx.fillRect(center - size * 0.05, treeBottom, size * 0.1, size * 0.08);
+
+        // 雪花点缀
+        ctx.fillStyle = 'rgba(255,255,255,0.8)';
+        for (let i = 0; i < 20; i++) {
+            const x = Math.random() * size;
+            const y = Math.random() * size;
+            const dist = Math.sqrt((x - center) ** 2 + (y - center) ** 2);
+            if (dist < size / 2 - 5) {
+                ctx.beginPath();
+                ctx.arc(x, y, size * 0.01, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    }
+
+    drawIcon(document.getElementById('icon192'));
+    drawIcon(document.getElementById('icon512'));
+
+    // 自动下载
+    ['icon192', 'icon512'].forEach(id => {
+        const canvas = document.getElementById(id);
+        const link = document.createElement('a');
+        link.download = id.replace('icon', 'icon-') + '.png';
+        link.href = canvas.toDataURL('image/png');
+        // link.click();
+    });
+    </script>
+</body>
+</html>

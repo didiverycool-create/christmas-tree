@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#000000">
+    <meta name="description" content="3D梦幻互动音乐圣诞树 - 沉浸式体验，AI手势交互，音乐可视化">
+    <title>3D 梦幻互动音乐圣诞树</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon.svg">
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box}
+        html,body{width:100%;height:100%;overflow:hidden;touch-action:none}
+        body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:#000;color:#fff;-webkit-tap-highlight-color:transparent}
+
+        /* 启动页 */
+        #startScreen{position:fixed;top:0;left:0;width:100%;height:100%;background:linear-gradient(135deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%);display:flex;flex-direction:column;justify-content:center;align-items:center;z-index:1000;cursor:pointer;transition:opacity .5s ease;padding:20px;text-align:center}
+        #startScreen.hidden{opacity:0;pointer-events:none}
+        #startScreen h1{font-size:clamp(1.5rem,6vw,3rem);margin-bottom:1rem;text-shadow:0 0 20px rgba(255,215,0,.8);animation:glow 2s ease-in-out infinite alternate}
+        #startScreen p{font-size:clamp(.9rem,3vw,1.2rem);opacity:.8;margin-bottom:1.5rem;max-width:90%}
+        #startScreen .start-btn{padding:15px 40px;font-size:clamp(1rem,4vw,1.2rem);background:linear-gradient(45deg,#e74c3c,#c0392b);border:none;border-radius:50px;color:#fff;cursor:pointer;transition:transform .3s,box-shadow .3s;box-shadow:0 5px 20px rgba(231,76,60,.5)}
+        #startScreen .start-btn:hover,#startScreen .start-btn:active{transform:scale(1.1);box-shadow:0 8px 30px rgba(231,76,60,.7)}
+        @keyframes glow{from{text-shadow:0 0 20px rgba(255,215,0,.8)}to{text-shadow:0 0 40px rgba(255,215,0,1),0 0 60px rgba(255,100,0,.5)}}
+
+        /* 主画布 */
+        #mainCanvas{position:fixed;top:0;left:0;width:100%;height:100%}
+
+        /* 视频预览 */
+        #videoPreview{position:fixed;bottom:env(safe-area-inset-bottom,10px);left:10px;width:120px;height:90px;border-radius:8px;border:2px solid rgba(255,255,255,.3);z-index:100;transform:scaleX(-1);display:none}
+        #videoPreview.active{display:block}
+        @media(min-width:768px){#videoPreview{width:160px;height:120px}}
+
+        /* 手势状态 */
+        #gestureStatus{position:fixed;bottom:calc(env(safe-area-inset-bottom,10px) + 100px);left:10px;padding:8px 12px;background:rgba(0,0,0,.7);border-radius:8px;font-size:.75rem;z-index:100;display:none}
+        #gestureStatus.active{display:block}
+
+        /* 照片弹出 */
+        #photoPopup{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(0);width:min(280px,70vw);height:min(280px,70vw);border-radius:50%;overflow:hidden;border:4px solid gold;box-shadow:0 0 50px rgba(255,215,0,.8);z-index:200;transition:transform .3s ease}
+        #photoPopup.show{transform:translate(-50%,-50%) scale(1)}
+        #photoPopup img{width:100%;height:100%;object-fit:cover}
+
+        /* 移动端触控区域 */
+        #mobileControls{position:fixed;bottom:0;left:0;right:0;padding:15px;padding-bottom:calc(env(safe-area-inset-bottom,15px) + 15px);background:linear-gradient(transparent,rgba(0,0,0,.8));z-index:150;display:none;gap:10px}
+        #mobileControls.active{display:flex;flex-wrap:wrap;justify-content:center}
+        .mobile-btn{padding:12px 20px;font-size:.9rem;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);border-radius:25px;color:#fff;cursor:pointer;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:all .2s;flex:0 0 auto}
+        .mobile-btn:active{background:rgba(255,255,255,.3);transform:scale(.95)}
+        .mobile-btn.active{background:rgba(231,76,60,.6);border-color:#e74c3c}
+
+        /* 爆炸滑块（移动端） */
+        #explosionSlider{position:fixed;right:15px;top:50%;transform:translateY(-50%);width:50px;height:200px;background:rgba(0,0,0,.5);border-radius:25px;z-index:150;display:none;flex-direction:column;align-items:center;justify-content:space-between;padding:10px 0}
+        #explosionSlider.active{display:flex}
+        #explosionSlider .track{width:6px;height:140px;background:rgba(255,255,255,.2);border-radius:3px;position:relative}
+        #explosionSlider .thumb{width:30px;height:30px;background:linear-gradient(45deg,#e74c3c,#c0392b);border-radius:50%;position:absolute;left:50%;transform:translateX(-50%);bottom:0;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.5)}
+        #explosionSlider span{font-size:.7rem;opacity:.7}
+
+        /* 控制面板 */
+        #controlPanel{position:fixed;top:0;right:0;width:min(320px,85vw);height:100%;background:rgba(0,0,0,.92);padding:20px;padding-top:calc(env(safe-area-inset-top,20px) + 20px);padding-bottom:calc(env(safe-area-inset-bottom,20px) + 20px);z-index:500;overflow-y:auto;transform:translateX(100%);transition:transform .3s ease;-webkit-overflow-scrolling:touch}
+        #controlPanel.open{transform:translateX(0)}
+        #controlPanel h3{margin-bottom:15px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.2);display:flex;align-items:center;gap:8px;font-size:1.1rem}
+        .control-section{margin-bottom:20px}
+        .control-section h4{font-size:.85rem;color:#aaa;margin-bottom:10px}
+        .control-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px}
+        .control-row label{font-size:.85rem;flex:1}
+        .control-row input[type="range"]{width:140px;cursor:pointer;-webkit-appearance:none;height:6px;background:rgba(255,255,255,.2);border-radius:3px}
+        .control-row input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;background:#3498db;border-radius:50%;cursor:pointer}
+        .control-row select{padding:8px 12px;background:#333;border:none;border-radius:8px;color:#fff;cursor:pointer;font-size:.9rem}
+        .btn{padding:10px 16px;background:linear-gradient(45deg,#3498db,#2980b9);border:none;border-radius:8px;color:#fff;cursor:pointer;font-size:.85rem;transition:transform .2s,opacity .2s;margin:4px}
+        .btn:active{transform:scale(.95)}
+        .btn:disabled{opacity:.5;cursor:not-allowed}
+        .btn-danger{background:linear-gradient(45deg,#e74c3c,#c0392b)}
+        .btn-success{background:linear-gradient(45deg,#27ae60,#229954)}
+        .btn-warning{background:linear-gradient(45deg,#f39c12,#d68910)}
+        .upload-area{border:2px dashed rgba(255,255,255,.3);border-radius:10px;padding:20px;text-align:center;cursor:pointer;transition:border-color .3s,background .3s}
+        .upload-area:active{border-color:rgba(255,255,255,.6);background:rgba(255,255,255,.05)}
+        .upload-area input{display:none}
+        .upload-area p{font-size:.9rem}
+        .photo-count,.music-info{margin-top:10px;font-size:.8rem;color:#888}
+        .music-controls{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+
+        /* 切换按钮 */
+        #togglePanel{position:fixed;top:calc(env(safe-area-inset-top,10px) + 10px);right:10px;width:44px;height:44px;background:rgba(0,0,0,.6);border:none;border-radius:50%;color:#fff;font-size:1.3rem;cursor:pointer;z-index:501;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+
+        /* 关闭面板按钮 */
+        #closePanel{position:absolute;top:calc(env(safe-area-inset-top,15px) + 15px);right:15px;width:36px;height:36px;background:rgba(255,255,255,.1);border:none;border-radius:50%;color:#fff;font-size:1.2rem;cursor:pointer;display:none}
+        #controlPanel.open #closePanel{display:block}
+
+        /* 加载提示 */
+        #loadingOverlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.95);display:flex;flex-direction:column;justify-content:center;align-items:center;z-index:2000;transition:opacity .5s}
+        #loadingOverlay.hidden{opacity:0;pointer-events:none}
+        .loader{width:50px;height:50px;border:3px solid rgba(255,255,255,.1);border-top-color:#3498db;border-radius:50%;animation:spin 1s linear infinite}
+        @keyframes spin{to{transform:rotate(360deg)}}
+        #loadingText{margin-top:20px;font-size:.9rem}
+
+        /* 背景样式 */
+        .bg-black{background:#000}
+        .bg-aurora{background:linear-gradient(180deg,#0a0a1a 0%,#1a1a3e 30%,#2d1b4e 50%,#1a3a2e 70%,#0a0a1a 100%)}
+        .bg-warm{background:linear-gradient(180deg,#1a0a0a 0%,#2d1a1a 50%,#1a1a0a 100%)}
+        .bg-snow{background:linear-gradient(180deg,#1a2a3a 0%,#2a3a4a 50%,#1a2a3a 100%)}
+
+        /* 设备提示 */
+        .device-tip{font-size:.75rem;color:#666;margin-top:5px}
+    </style>
+</head>
+<body class="bg-black">
+    <!-- 加载提示 -->
+    <div id="loadingOverlay">
+        <div class="loader"></div>
+        <p id="loadingText">正在加载资源...</p>
+    </div>
+
+    <!-- 启动页 -->
+    <div id="startScreen">
+        <h1>🎄 3D 梦幻音乐圣诞树 🎄</h1>
+        <p>沉浸式体验 · AI手势交互 · 音乐可视化</p>
+        <button class="start-btn">✨ 点击开始体验 ✨</button>
+        <p style="margin-top:20px;font-size:.8rem;opacity:.5" id="deviceHint">
+            支持手势控制与触屏交互
+        </p>
+    </div>
+
+    <!-- 主画布 -->
+    <canvas id="mainCanvas"></canvas>
+
+    <!-- 手势视频预览 -->
+    <video id="videoPreview" autoplay playsinline muted></video>
+
+    <!-- 手势状态 -->
+    <div id="gestureStatus">
+        <div>左手: <span id="leftHandValue">0%</span></div>
+        <div>右手捏合: <span id="rightHandValue">否</span></div>
+    </div>
+
+    <!-- 照片弹出 -->
+    <div id="photoPopup">
+        <img id="popupImage" src="" alt="Photo">
+    </div>
+
+    <!-- 移动端爆炸控制滑块 -->
+    <div id="explosionSlider">
+        <span>炸</span>
+        <div class="track">
+            <div class="thumb" id="explosionThumb"></div>
+        </div>
+        <span>聚</span>
+    </div>
+
+    <!-- 移动端底部控制 -->
+    <div id="mobileControls">
+        <button class="mobile-btn" id="mobilePhotoBtn">📷 显示照片</button>
+        <button class="mobile-btn" id="mobileMusicBtn">🎵 播放/暂停</button>
+        <button class="mobile-btn" id="mobileResetBtn">🔄 重置</button>
+    </div>
+
+    <!-- 控制面板切换按钮 -->
+    <button id="togglePanel">⚙️</button>
+
+    <!-- 控制面板 -->
+    <div id="controlPanel">
+        <button id="closePanel">✕</button>
+        <h3>🎛️ 控制面板</h3>
+
+        <!-- 显示控制 -->
+        <div class="control-section">
+            <h4>显示设置</h4>
+            <div class="control-row">
+                <label>全屏模式</label>
+                <button class="btn" id="fullscreenBtn">切换</button>
+            </div>
+            <div class="control-row">
+                <label>背景风格</label>
+                <select id="bgStyle">
+                    <option value="black">纯黑</option>
+                    <option value="aurora">极光</option>
+                    <option value="warm">暖冬</option>
+                    <option value="snow">雪夜</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- 树参数 -->
+        <div class="control-section">
+            <h4>圣诞树参数</h4>
+            <div class="control-row">
+                <label>树高度</label>
+                <input type="range" id="treeHeight" min="3" max="8" step="0.5" value="5">
+            </div>
+            <div class="control-row">
+                <label>旋转速度</label>
+                <input type="range" id="rotationSpeed" min="0" max="2" step="0.1" value="0.3">
+            </div>
+            <div class="control-row">
+                <label>粒子大小</label>
+                <input type="range" id="particleSize" min="0.5" max="3" step="0.1" value="1.5">
+            </div>
+        </div>
+
+        <!-- 音频控制 -->
+        <div class="control-section">
+            <h4>音乐控制</h4>
+            <div class="upload-area" id="musicUploadArea">
+                <p>🎵 点击上传音乐</p>
+                <input type="file" id="musicInput" accept="audio/*">
+            </div>
+            <div class="music-info" id="musicInfo">未选择音乐</div>
+            <div class="music-controls">
+                <button class="btn" id="playBtn" disabled>▶️ 播放</button>
+                <button class="btn" id="pauseBtn" disabled>⏸️ 暂停</button>
+                <button class="btn btn-warning" id="stopBtn" disabled>⏹️ 停止</button>
+            </div>
+            <div class="control-row" style="margin-top:10px">
+                <label>律动灵敏度</label>
+                <input type="range" id="beatSensitivity" min="0.1" max="2" step="0.1" value="1">
+            </div>
+        </div>
+
+        <!-- 照片上传 -->
+        <div class="control-section">
+            <h4>照片上传</h4>
+            <div class="upload-area" id="photoUploadArea">
+                <p>📷 点击上传照片</p>
+                <input type="file" id="photoInput" accept="image/*" multiple>
+            </div>
+            <div class="photo-count" id="photoCount">已上传: 0 张</div>
+            <button class="btn btn-danger" id="clearPhotosBtn">清空照片</button>
+        </div>
+
+        <!-- 手势控制 -->
+        <div class="control-section" id="gestureSection">
+            <h4>手势控制</h4>
+            <div class="control-row">
+                <label>启用手势</label>
+                <button class="btn btn-success" id="gestureBtn">开启摄像头</button>
+            </div>
+            <div class="control-row">
+                <label>显示预览</label>
+                <input type="checkbox" id="showVideoPreview" checked>
+            </div>
+            <p class="device-tip">手势功能需要摄像头权限</p>
+        </div>
+
+        <!-- 触屏提示 -->
+        <div class="control-section" id="touchSection" style="display:none">
+            <h4>触屏操作</h4>
+            <p class="device-tip">• 右侧滑块控制爆炸效果</p>
+            <p class="device-tip">• 底部按钮快捷操作</p>
+            <p class="device-tip">• 双指捏合缩放视角</p>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/hands.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1640029074/camera_utils.min.js"></script>
+
+    <script>
+    // 检测设备类型
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 768;
+    const hasTouch = 'ontouchstart' in window;
+
+    // 全局状态
+    const state = {
+        scene: null, camera: null, renderer: null, clock: null,
+        treeParticles: null, snowParticles: null, starMesh: null, photoSprites: [],
+        audioContext: null, analyser: null, audioSource: null, audioElement: null,
+        frequencyData: null, isPlaying: false, beatValue: 0,
+        hands: null, camera2D: null, gestureEnabled: false,
+        leftHandOpenness: 0, rightHandPinch: false,
+        uploadedPhotos: [], circularTextures: [], currentPopupIndex: 0,
+        params: { treeHeight: 5, rotationSpeed: 0.3, particleSize: isMobile ? 2 : 1.5, beatSensitivity: 1, explosionAmount: 0 },
+        isInitialized: false,
+        touchState: { startY: 0, currentExplosion: 0 },
+        cameraDistance: 12, pinchStartDistance: 0
+    };
+
+    // 着色器
+    const vertexShader = `
+        uniform float uTime;uniform float uExplosion;uniform float uBeat;uniform float uParticleSize;uniform float uTreeHeight;
+        attribute vec3 aTargetPosition;attribute float aPhase;attribute float aType;attribute vec3 aColor;
+        varying vec3 vColor;varying float vType;varying float vAlpha;
+        void main(){
+            vColor=aColor;vType=aType;
+            vec3 explosionOffset=normalize(position)*uExplosion*3.0;
+            vec3 finalPosition=mix(position,aTargetPosition,uExplosion);
+            finalPosition+=explosionOffset;
+            float beatScale=1.0+uBeat*0.15;
+            finalPosition*=beatScale;
+            if(aType>0.5&&aType<1.5){float bounce=sin(uTime*5.0+aPhase)*uBeat*0.3;finalPosition.y+=bounce;}
+            vec4 mvPosition=modelViewMatrix*vec4(finalPosition,1.0);
+            gl_Position=projectionMatrix*mvPosition;
+            float baseSize=uParticleSize;
+            if(aType>0.5&&aType<1.5){baseSize*=2.0;}else if(aType>1.5){baseSize*=0.8;}
+            float twinkle=1.0+sin(uTime*3.0+aPhase*10.0)*0.3;
+            gl_PointSize=baseSize*twinkle*(300.0/-mvPosition.z);
+            vAlpha=0.8+sin(uTime*2.0+aPhase*5.0)*0.2;
+        }`;
+
+    const fragmentShader = `
+        uniform float uTime;uniform float uBeat;
+        varying vec3 vColor;varying float vType;varying float vAlpha;
+        void main(){
+            vec2 center=gl_PointCoord-vec2(0.5);float dist=length(center);
+            if(dist>0.5)discard;
+            vec3 finalColor=vColor;float alpha=vAlpha;
+            if(vType<0.5){alpha*=smoothstep(0.5,0.2,dist);}
+            else if(vType<1.5){float glow=1.0-dist*2.0;finalColor+=vec3(0.3)*glow*(1.0+uBeat);alpha*=smoothstep(0.5,0.0,dist);}
+            else{float glow=pow(1.0-dist*2.0,2.0);finalColor=mix(finalColor,vec3(1.0),glow*0.5);alpha*=glow;}
+            finalColor*=1.0+uBeat*0.5;
+            gl_FragColor=vec4(finalColor,alpha);
+        }`;
+
+    const snowVertexShader = `
+        uniform float uTime;attribute float aSize;attribute float aPhase;varying float vAlpha;
+        void main(){
+            vec3 pos=position;
+            pos.y-=mod(uTime*0.5+aPhase*10.0,20.0);
+            if(pos.y<-10.0)pos.y+=20.0;
+            pos.x+=sin(uTime*0.5+aPhase*5.0)*0.5;
+            pos.z+=cos(uTime*0.3+aPhase*3.0)*0.5;
+            vec4 mvPosition=modelViewMatrix*vec4(pos,1.0);
+            gl_Position=projectionMatrix*mvPosition;
+            gl_PointSize=aSize*(200.0/-mvPosition.z);
+            vAlpha=0.6+sin(uTime+aPhase*10.0)*0.2;
+        }`;
+
+    const snowFragmentShader = `
+        varying float vAlpha;
+        void main(){
+            vec2 center=gl_PointCoord-vec2(0.5);float dist=length(center);
+            if(dist>0.5)discard;
+            float alpha=vAlpha*smoothstep(0.5,0.0,dist);
+            gl_FragColor=vec4(1.0,1.0,1.0,alpha);
+        }`;
+
+    // 初始化
+    async function init() {
+        updateLoadingText('初始化场景...');
+
+        state.scene = new THREE.Scene();
+        state.clock = new THREE.Clock();
+        state.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        state.camera.position.set(0, 2, state.cameraDistance);
+        state.camera.lookAt(0, 2, 0);
+
+        const canvas = document.getElementById('mainCanvas');
+        state.renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, alpha: true });
+        state.renderer.setSize(window.innerWidth, window.innerHeight);
+        state.renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 2 : 3));
+
+        updateLoadingText('创建圣诞树...');
+        await createTreeParticles();
+
+        updateLoadingText('创建雪花...');
+        createSnowfall();
+
+        updateLoadingText('创建星星...');
+        createStar();
+
+        updateLoadingText('初始化音频...');
+        initAudio();
+
+        updateLoadingText('设置事件...');
+        setupEventListeners();
+        setupMobileControls();
+
+        state.isInitialized = true;
+        animate();
+
+        setTimeout(() => document.getElementById('loadingOverlay').classList.add('hidden'), 500);
+    }
+
+    async function createTreeParticles() {
+        const particleCount = isMobile ? 5000 : 8000;
+        const geometry = new THREE.BufferGeometry();
+        const positions = new Float32Array(particleCount * 3);
+        const targetPositions = new Float32Array(particleCount * 3);
+        const phases = new Float32Array(particleCount);
+        const types = new Float32Array(particleCount);
+        const colors = new Float32Array(particleCount * 3);
+        const height = state.params.treeHeight;
+
+        for (let i = 0; i < particleCount; i++) {
+            const i3 = i * 3;
+            const t = Math.random();
+            const y = t * height;
+            const radius = (1 - t) * 2.5 + 0.1;
+            const angle = t * Math.PI * 10 + Math.random() * Math.PI * 2;
+            const x = Math.cos(angle) * radius * (0.5 + Math.random() * 0.5);
+            const z = Math.sin(angle) * radius * (0.5 + Math.random() * 0.5);
+
+            positions[i3] = x; positions[i3 + 1] = y; positions[i3 + 2] = z;
+
+            const phi = Math.random() * Math.PI * 2;
+            const theta = Math.random() * Math.PI;
+            const explosionRadius = 5 + Math.random() * 3;
+            targetPositions[i3] = Math.sin(theta) * Math.cos(phi) * explosionRadius;
+            targetPositions[i3 + 1] = Math.cos(theta) * explosionRadius + height / 2;
+            targetPositions[i3 + 2] = Math.sin(theta) * Math.sin(phi) * explosionRadius;
+
+            phases[i] = Math.random();
+            const typeRandom = Math.random();
+            if (typeRandom < 0.7) {
+                types[i] = 0;
+                colors[i3] = 0.1 + Math.random() * 0.2;
+                colors[i3 + 1] = 0.4 + Math.random() * 0.3;
+                colors[i3 + 2] = 0.1 + Math.random() * 0.1;
+            } else if (typeRandom < 0.9) {
+                types[i] = 1;
+                const ballColors = [[1, 0.2, 0.2], [1, 0.8, 0.1], [0.2, 0.5, 1], [1, 0.4, 0.7], [0.8, 0.2, 0.8]];
+                const color = ballColors[Math.floor(Math.random() * ballColors.length)];
+                colors[i3] = color[0]; colors[i3 + 1] = color[1]; colors[i3 + 2] = color[2];
+            } else {
+                types[i] = 2;
+                colors[i3] = 1; colors[i3 + 1] = 1; colors[i3 + 2] = 0.8;
+            }
+        }
+
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('aTargetPosition', new THREE.BufferAttribute(targetPositions, 3));
+        geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+        geometry.setAttribute('aType', new THREE.BufferAttribute(types, 1));
+        geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+
+        const material = new THREE.ShaderMaterial({
+            vertexShader, fragmentShader,
+            uniforms: {
+                uTime: { value: 0 }, uExplosion: { value: 0 }, uBeat: { value: 0 },
+                uParticleSize: { value: state.params.particleSize }, uTreeHeight: { value: height }
+            },
+            transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+        });
+
+        state.treeParticles = new THREE.Points(geometry, material);
+        state.scene.add(state.treeParticles);
+    }
+
+    function createSnowfall() {
+        const snowCount = isMobile ? 1000 : 2000;
+        const geometry = new THREE.BufferGeometry();
+        const positions = new Float32Array(snowCount * 3);
+        const sizes = new Float32Array(snowCount);
+        const phases = new Float32Array(snowCount);
+
+        for (let i = 0; i < snowCount; i++) {
+            positions[i * 3] = (Math.random() - 0.5) * 30;
+            positions[i * 3 + 1] = Math.random() * 20 - 10;
+            positions[i * 3 + 2] = (Math.random() - 0.5) * 30;
+            sizes[i] = 2 + Math.random() * 3;
+            phases[i] = Math.random();
+        }
+
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+        geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+
+        const material = new THREE.ShaderMaterial({
+            vertexShader: snowVertexShader, fragmentShader: snowFragmentShader,
+            uniforms: { uTime: { value: 0 } },
+            transparent: true, depthWrite: false
+        });
+
+        state.snowParticles = new THREE.Points(geometry, material);
+        state.scene.add(state.snowParticles);
+    }
+
+    function createStar() {
+        const starGeometry = new THREE.BufferGeometry();
+        const vertices = [];
+        const indices = [];
+        const outerRadius = 0.4, innerRadius = 0.15;
+
+        for (let i = 0; i < 10; i++) {
+            const angle = (i * Math.PI / 5) - Math.PI / 2;
+            const radius = i % 2 === 0 ? outerRadius : innerRadius;
+            vertices.push(Math.cos(angle) * radius, Math.sin(angle) * radius, 0);
+        }
+        vertices.push(0, 0, 0);
+        for (let i = 0; i < 10; i++) indices.push(10, i, (i + 1) % 10);
+
+        starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+        starGeometry.setIndex(indices);
+
+        const starMaterial = new THREE.MeshBasicMaterial({ color: 0xffd700, side: THREE.DoubleSide });
+        state.starMesh = new THREE.Mesh(starGeometry, starMaterial);
+        state.starMesh.position.y = state.params.treeHeight + 0.5;
+        state.scene.add(state.starMesh);
+
+        const glow = new THREE.Mesh(
+            new THREE.SphereGeometry(0.3, 16, 16),
+            new THREE.MeshBasicMaterial({ color: 0xffd700, transparent: true, opacity: 0.3 })
+        );
+        state.starMesh.add(glow);
+    }
+
+    function initAudio() {
+        state.audioElement = new Audio();
+        state.audioElement.crossOrigin = 'anonymous';
+    }
+
+    function setupAudioContext() {
+        if (state.audioContext) return;
+        state.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        state.analyser = state.audioContext.createAnalyser();
+        state.analyser.fftSize = 256;
+        state.frequencyData = new Uint8Array(state.analyser.frequencyBinCount);
+        state.audioSource = state.audioContext.createMediaElementSource(state.audioElement);
+        state.audioSource.connect(state.analyser);
+        state.analyser.connect(state.audioContext.destination);
+    }
+
+    function updateAudioAnalysis() {
+        if (!state.analyser || !state.isPlaying) {
+            state.beatValue = Math.max(0, state.beatValue - 0.05);
+            return;
+        }
+        state.analyser.getByteFrequencyData(state.frequencyData);
+        let bassSum = 0;
+        const bassRange = Math.floor(state.frequencyData.length * 0.2);
+        for (let i = 0; i < bassRange; i++) bassSum += state.frequencyData[i];
+        const bassAvg = bassSum / bassRange / 255;
+        const targetBeat = bassAvg * state.params.beatSensitivity;
+        state.beatValue += (targetBeat - state.beatValue) * 0.3;
+    }
+
+    // 手势识别
+    async function initHandTracking() {
+        const video = document.getElementById('videoPreview');
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } });
+            video.srcObject = stream;
+
+            state.hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/${file}` });
+            state.hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+            state.hands.onResults(onHandResults);
+
+            state.camera2D = new Camera(video, {
+                onFrame: async () => { await state.hands.send({ image: video }); },
+                width: 640, height: 480
+            });
+            await state.camera2D.start();
+            state.gestureEnabled = true;
+
+            document.getElementById('videoPreview').classList.add('active');
+            document.getElementById('gestureStatus').classList.add('active');
+            document.getElementById('gestureBtn').textContent = '关闭摄像头';
+            document.getElementById('gestureBtn').classList.remove('btn-success');
+            document.getElementById('gestureBtn').classList.add('btn-danger');
+
+            if (isMobile) {
+                document.getElementById('explosionSlider').classList.remove('active');
+            }
+        } catch (error) {
+            console.error('手势初始化失败:', error);
+            alert('无法访问摄像头');
+        }
+    }
+
+    function stopHandTracking() {
+        if (state.camera2D) state.camera2D.stop();
+        const video = document.getElementById('videoPreview');
+        if (video.srcObject) {
+            video.srcObject.getTracks().forEach(track => track.stop());
+            video.srcObject = null;
+        }
+        state.gestureEnabled = false;
+        state.leftHandOpenness = 0;
+        state.rightHandPinch = false;
+
+        document.getElementById('videoPreview').classList.remove('active');
+        document.getElementById('gestureStatus').classList.remove('active');
+        document.getElementById('gestureBtn').textContent = '开启摄像头';
+        document.getElementById('gestureBtn').classList.add('btn-success');
+        document.getElementById('gestureBtn').classList.remove('btn-danger');
+
+        if (isMobile) {
+            document.getElementById('explosionSlider').classList.add('active');
+        }
+    }
+
+    function onHandResults(results) {
+        if (!results.multiHandLandmarks || !results.multiHandedness) return;
+        let leftHandFound = false, rightHandFound = false;
+
+        for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+            const landmarks = results.multiHandLandmarks[i];
+            const handedness = results.multiHandedness[i].label;
+            if (handedness === 'Right') { leftHandFound = true; state.leftHandOpenness = calculateHandOpenness(landmarks); }
+            else { rightHandFound = true; state.rightHandPinch = calculatePinchGesture(landmarks); }
+        }
+
+        if (!leftHandFound) state.leftHandOpenness = Math.max(0, state.leftHandOpenness - 0.05);
+        if (!rightHandFound) state.rightHandPinch = false;
+
+        document.getElementById('leftHandValue').textContent = Math.round(state.leftHandOpenness * 100) + '%';
+        document.getElementById('rightHandValue').textContent = state.rightHandPinch ? '是' : '否';
+        handlePhotoPopup();
+    }
+
+    function calculateHandOpenness(landmarks) {
+        const palmCenter = landmarks[0];
+        const fingerTips = [landmarks[4], landmarks[8], landmarks[12], landmarks[16], landmarks[20]];
+        let totalDistance = 0;
+        for (const tip of fingerTips) {
+            const dx = tip.x - palmCenter.x, dy = tip.y - palmCenter.y, dz = tip.z - palmCenter.z;
+            totalDistance += Math.sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        return Math.min(1, Math.max(0, (totalDistance / 5 - 0.1) / 0.25));
+    }
+
+    function calculatePinchGesture(landmarks) {
+        const thumb = landmarks[4], index = landmarks[8];
+        const dx = thumb.x - index.x, dy = thumb.y - index.y, dz = thumb.z - index.z;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz) < 0.05;
+    }
+
+    function handlePhotoPopup() {
+        const popup = document.getElementById('photoPopup');
+        const img = document.getElementById('popupImage');
+        const shouldShow = state.rightHandPinch || state.mobilePhotoShow;
+
+        if (shouldShow && state.uploadedPhotos.length > 0) {
+            if (!popup.classList.contains('show')) {
+                state.currentPopupIndex = Math.floor(Math.random() * state.uploadedPhotos.length);
+                img.src = state.uploadedPhotos[state.currentPopupIndex];
+                popup.classList.add('show');
+            }
+        } else {
+            popup.classList.remove('show');
+        }
+    }
+
+    // 照片系统
+    function processUploadedPhotos(files) {
+        const maxPhotos = 20;
+        const filesToProcess = Array.from(files).slice(0, maxPhotos - state.uploadedPhotos.length);
+
+        filesToProcess.forEach(file => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    const circularDataUrl = createCircularTexture(img);
+                    state.uploadedPhotos.push(circularDataUrl);
+                    const texture = new THREE.TextureLoader().load(circularDataUrl);
+                    state.circularTextures.push(texture);
+                    updatePhotoSprites();
+                    document.getElementById('photoCount').textContent = `已上传: ${state.uploadedPhotos.length} 张`;
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function createCircularTexture(img) {
+        const canvas = document.createElement('canvas');
+        const size = 256;
+        canvas.width = size; canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.beginPath();
+        ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        const minDim = Math.min(img.width, img.height);
+        const sx = (img.width - minDim) / 2, sy = (img.height - minDim) / 2;
+        ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+        ctx.strokeStyle = 'gold';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
+        ctx.stroke();
+        return canvas.toDataURL();
+    }
+
+    function updatePhotoSprites() {
+        state.photoSprites.forEach(sprite => state.scene.remove(sprite));
+        state.photoSprites = [];
+        if (state.circularTextures.length === 0) return;
+
+        const height = state.params.treeHeight;
+        state.circularTextures.forEach((texture, index) => {
+            const material = new THREE.SpriteMaterial({ map: texture, transparent: true, opacity: 0.9 });
+            const sprite = new THREE.Sprite(material);
+            const t = (index % 3 + 0.5) / 3;
+            const y = t * height * 0.8 + 0.5;
+            const radius = (1 - t) * 1.5 + 0.3;
+            const angle = (index / state.circularTextures.length) * Math.PI * 2;
+
+            sprite.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+            sprite.scale.set(0.6, 0.6, 1);
+            sprite.userData.originalPosition = sprite.position.clone();
+            sprite.userData.explosionDirection = new THREE.Vector3(Math.cos(angle), 0.5, Math.sin(angle)).normalize();
+
+            state.scene.add(sprite);
+            state.photoSprites.push(sprite);
+        });
+    }
+
+    function clearAllPhotos() {
+        state.uploadedPhotos = [];
+        state.circularTextures = [];
+        state.photoSprites.forEach(sprite => state.scene.remove(sprite));
+        state.photoSprites = [];
+        document.getElementById('photoCount').textContent = '已上传: 0 张';
+    }
+
+    // 事件监听
+    function setupEventListeners() {
+        window.addEventListener('resize', () => {
+            state.camera.aspect = window.innerWidth / window.innerHeight;
+            state.camera.updateProjectionMatrix();
+            state.renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        document.getElementById('startScreen').addEventListener('click', startExperience);
+        document.getElementById('togglePanel').addEventListener('click', () => document.getElementById('controlPanel').classList.toggle('open'));
+        document.getElementById('closePanel').addEventListener('click', () => document.getElementById('controlPanel').classList.remove('open'));
+        document.getElementById('fullscreenBtn').addEventListener('click', toggleFullscreen);
+        document.getElementById('bgStyle').addEventListener('change', (e) => document.body.className = `bg-${e.target.value}`);
+
+        document.getElementById('treeHeight').addEventListener('input', (e) => { state.params.treeHeight = parseFloat(e.target.value); rebuildTree(); });
+        document.getElementById('rotationSpeed').addEventListener('input', (e) => state.params.rotationSpeed = parseFloat(e.target.value));
+        document.getElementById('particleSize').addEventListener('input', (e) => {
+            state.params.particleSize = parseFloat(e.target.value);
+            if (state.treeParticles) state.treeParticles.material.uniforms.uParticleSize.value = state.params.particleSize;
+        });
+        document.getElementById('beatSensitivity').addEventListener('input', (e) => state.params.beatSensitivity = parseFloat(e.target.value));
+
+        // 音乐上传
+        const musicUploadArea = document.getElementById('musicUploadArea');
+        const musicInput = document.getElementById('musicInput');
+        musicUploadArea.addEventListener('click', () => musicInput.click());
+        musicInput.addEventListener('change', (e) => { if (e.target.files[0]) handleMusicUpload(e.target.files[0]); });
+
+        document.getElementById('playBtn').addEventListener('click', playMusic);
+        document.getElementById('pauseBtn').addEventListener('click', pauseMusic);
+        document.getElementById('stopBtn').addEventListener('click', stopMusic);
+
+        // 照片上传
+        const photoUploadArea = document.getElementById('photoUploadArea');
+        const photoInput = document.getElementById('photoInput');
+        photoUploadArea.addEventListener('click', () => photoInput.click());
+        photoInput.addEventListener('change', (e) => { if (e.target.files.length > 0) processUploadedPhotos(e.target.files); });
+        document.getElementById('clearPhotosBtn').addEventListener('click', clearAllPhotos);
+
+        // 手势
+        document.getElementById('gestureBtn').addEventListener('click', () => state.gestureEnabled ? stopHandTracking() : initHandTracking());
+        document.getElementById('showVideoPreview').addEventListener('change', (e) => {
+            const video = document.getElementById('videoPreview');
+            if (e.target.checked && state.gestureEnabled) video.classList.add('active');
+            else video.classList.remove('active');
+        });
+
+        // 双指缩放
+        if (hasTouch) {
+            let touches = [];
+            document.getElementById('mainCanvas').addEventListener('touchstart', (e) => {
+                touches = Array.from(e.touches);
+                if (touches.length === 2) {
+                    const dx = touches[0].clientX - touches[1].clientX;
+                    const dy = touches[0].clientY - touches[1].clientY;
+                    state.pinchStartDistance = Math.sqrt(dx * dx + dy * dy);
+                }
+            }, { passive: true });
+
+            document.getElementById('mainCanvas').addEventListener('touchmove', (e) => {
+                if (e.touches.length === 2) {
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    const scale = state.pinchStartDistance / distance;
+                    state.cameraDistance = Math.max(6, Math.min(20, state.cameraDistance * scale));
+                    state.camera.position.z = state.cameraDistance;
+                    state.pinchStartDistance = distance;
+                }
+            }, { passive: true });
+        }
+    }
+
+    function setupMobileControls() {
+        if (isMobile || hasTouch) {
+            document.getElementById('mobileControls').classList.add('active');
+            document.getElementById('touchSection').style.display = 'block';
+            document.getElementById('deviceHint').textContent = '支持触屏交互';
+
+            // 爆炸滑块
+            if (!state.gestureEnabled) {
+                document.getElementById('explosionSlider').classList.add('active');
+            }
+
+            const thumb = document.getElementById('explosionThumb');
+            const track = thumb.parentElement;
+            let isDragging = false;
+
+            const updateExplosion = (clientY) => {
+                const rect = track.getBoundingClientRect();
+                const y = Math.max(0, Math.min(rect.height, rect.bottom - clientY));
+                const percentage = y / rect.height;
+                state.leftHandOpenness = percentage;
+                thumb.style.bottom = (percentage * 140) + 'px';
+            };
+
+            thumb.addEventListener('touchstart', (e) => { isDragging = true; e.preventDefault(); }, { passive: false });
+            document.addEventListener('touchmove', (e) => { if (isDragging) updateExplosion(e.touches[0].clientY); }, { passive: true });
+            document.addEventListener('touchend', () => isDragging = false);
+
+            // 移动端按钮
+            state.mobilePhotoShow = false;
+            document.getElementById('mobilePhotoBtn').addEventListener('touchstart', () => {
+                state.mobilePhotoShow = true;
+                handlePhotoPopup();
+            });
+            document.getElementById('mobilePhotoBtn').addEventListener('touchend', () => {
+                state.mobilePhotoShow = false;
+                handlePhotoPopup();
+            });
+
+            document.getElementById('mobileMusicBtn').addEventListener('click', () => {
+                if (state.isPlaying) pauseMusic();
+                else playMusic();
+            });
+
+            document.getElementById('mobileResetBtn').addEventListener('click', () => {
+                state.leftHandOpenness = 0;
+                thumb.style.bottom = '0px';
+                state.cameraDistance = 12;
+                state.camera.position.set(0, 2, 12);
+            });
+        }
+    }
+
+    function startExperience() {
+        document.getElementById('startScreen').classList.add('hidden');
+        if (state.audioContext && state.audioContext.state === 'suspended') state.audioContext.resume();
+    }
+
+    function toggleFullscreen() {
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+            const el = document.documentElement;
+            if (el.requestFullscreen) el.requestFullscreen();
+            else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+        } else {
+            if (document.exitFullscreen) document.exitFullscreen();
+            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        }
+    }
+
+    function handleMusicUpload(file) {
+        const url = URL.createObjectURL(file);
+        state.audioElement.src = url;
+        document.getElementById('musicInfo').textContent = file.name;
+        document.getElementById('playBtn').disabled = false;
+        document.getElementById('pauseBtn').disabled = false;
+        document.getElementById('stopBtn').disabled = false;
+        setupAudioContext();
+    }
+
+    function playMusic() {
+        if (state.audioContext && state.audioContext.state === 'suspended') state.audioContext.resume();
+        state.audioElement.play();
+        state.isPlaying = true;
+    }
+
+    function pauseMusic() { state.audioElement.pause(); state.isPlaying = false; }
+    function stopMusic() { state.audioElement.pause(); state.audioElement.currentTime = 0; state.isPlaying = false; }
+
+    async function rebuildTree() {
+        if (state.treeParticles) state.scene.remove(state.treeParticles);
+        await createTreeParticles();
+        if (state.starMesh) state.starMesh.position.y = state.params.treeHeight + 0.5;
+        updatePhotoSprites();
+    }
+
+    function updateLoadingText(text) { document.getElementById('loadingText').textContent = text; }
+
+    // 动画循环
+    function animate() {
+        requestAnimationFrame(animate);
+        if (!state.isInitialized) return;
+
+        const time = state.clock.getElapsedTime();
+        updateAudioAnalysis();
+
+        const targetExplosion = state.gestureEnabled ? state.leftHandOpenness : state.leftHandOpenness;
+        state.params.explosionAmount += (targetExplosion - state.params.explosionAmount) * 0.1;
+
+        if (state.treeParticles) {
+            state.treeParticles.material.uniforms.uTime.value = time;
+            state.treeParticles.material.uniforms.uExplosion.value = state.params.explosionAmount;
+            state.treeParticles.material.uniforms.uBeat.value = state.beatValue;
+            state.treeParticles.rotation.y += state.params.rotationSpeed * 0.01;
+        }
+
+        if (state.snowParticles) state.snowParticles.material.uniforms.uTime.value = time;
+
+        if (state.starMesh) {
+            state.starMesh.rotation.y = time * 0.5;
+            state.starMesh.rotation.z = Math.sin(time * 2) * 0.1;
+            state.starMesh.position.y = state.params.treeHeight + 0.5 + state.params.explosionAmount * 2;
+            const scale = 1 + state.beatValue * 0.3;
+            state.starMesh.scale.set(scale, scale, scale);
+        }
+
+        state.photoSprites.forEach(sprite => {
+            if (sprite.userData.originalPosition) {
+                const explosion = state.params.explosionAmount;
+                const dir = sprite.userData.explosionDirection;
+                sprite.position.copy(sprite.userData.originalPosition);
+                sprite.position.x += dir.x * explosion * 4;
+                sprite.position.y += dir.y * explosion * 2;
+                sprite.position.z += dir.z * explosion * 4;
+                const angle = state.treeParticles ? state.treeParticles.rotation.y : 0;
+                const x = sprite.position.x, z = sprite.position.z;
+                sprite.position.x = x * Math.cos(angle) - z * Math.sin(angle);
+                sprite.position.z = x * Math.sin(angle) + z * Math.cos(angle);
+            }
+        });
+
+        state.camera.position.x = Math.sin(time * 0.2) * 0.5;
+        state.camera.position.z = state.cameraDistance;
+        state.camera.lookAt(0, state.params.treeHeight / 2, 0);
+
+        state.renderer.render(state.scene, state.camera);
+    }
+
+    // 注册 Service Worker
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('sw.js').catch(() => {});
+        });
+    }
+
+    init();
+    </script>
+</body>
+</html>
